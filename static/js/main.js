@@ -1,4 +1,7 @@
 document.addEventListener('DOMContentLoaded', function() {
+    let activeWeatherForecast = null;
+    let forecastWindowHours = 24;
+
     // Per-card unit helpers (persist per card so toggles affect only that card)
     function getCardUnit(cardName) {
         return localStorage.getItem(`unit_${cardName}`) || 'metric';
@@ -135,6 +138,7 @@ document.addEventListener('DOMContentLoaded', function() {
         if (cardName === 'weather') {
             const root = document.getElementById('weatherDetails');
             if (root) updateWeatherUnits(root);
+            updateWeatherForecastUnits();
         } else if (cardName === 'rain') {
             const root = document.getElementById('rainDetails');
             if (root) updateRainUnits(root);
@@ -142,6 +146,143 @@ document.addEventListener('DOMContentLoaded', function() {
             const root = document.getElementById('topographyDetails');
             if (root) updateTopoUnits(root);
         }
+    }
+
+    function updateWeatherForecastUnits() {
+        const forecast = document.getElementById('weatherForecastConditions');
+        if (!forecast) return;
+        const temperature = document.getElementById('forecastTemperature');
+        const wind = document.getElementById('forecastWind');
+        const precipitation = document.getElementById('forecastPrecipitation');
+        if (temperature?.dataset.tempC !== undefined) {
+            temperature.textContent = formatTempForUnit(temperature.dataset.tempC, 'weather');
+        }
+        if (wind?.dataset.windKmh !== undefined) {
+            wind.textContent = formatSpeedForUnit(wind.dataset.windKmh, 'weather') +
+                (wind.dataset.direction || '');
+        }
+        if (precipitation?.dataset.precipMm !== undefined) {
+            const chance = precipitation.dataset.chance;
+            precipitation.textContent = formatPrecipForUnit(precipitation.dataset.precipMm, 'weather') +
+                (chance ? ` (${chance}% chance)` : '');
+        }
+        renderWeatherForecastChart();
+    }
+
+    function renderWeatherForecastChart() {
+        const chart = document.getElementById('weatherForecastChart');
+        const line = document.getElementById('forecastChartLine');
+        const humidityLine = document.getElementById('forecastHumidityLine');
+        const area = document.getElementById('forecastChartArea');
+        const marker = document.getElementById('forecastChartMarker');
+        const humidityMarker = document.getElementById('forecastHumidityMarker');
+        if (!chart || !line || !humidityLine || !area || !marker || !humidityMarker) return;
+
+        const hours = activeWeatherForecast?.hours || [];
+        const visibleHours = Math.min(forecastWindowHours, hours.length);
+        const imperial = getCardUnit('weather') === 'imperial';
+        const temperatureUnit = imperial ? '°F' : '°C';
+        document.getElementById('forecastChartUnitLabel').textContent = temperatureUnit;
+        document.getElementById('forecastHumidityUnitLabel').textContent = '%';
+        document.getElementById('forecastChartEndLabel').textContent =
+            visibleHours ? `+${visibleHours}h` : '—';
+        document.getElementById('forecastChartMidLabel').textContent =
+            visibleHours > 1 ? `+${Math.round((visibleHours - 1) / 2)}h` : '—';
+
+        const samplesFor = (property, convert) => hours.slice(0, visibleHours)
+            .map((hour, index) => {
+                const rawValue = hour[property];
+                if (rawValue === null || rawValue === undefined || rawValue === '') return null;
+                const value = Number(rawValue);
+                return Number.isFinite(value) ? { index, value: convert(value) } : null;
+            })
+            .filter(Boolean);
+        const temperatureSamples = samplesFor('temperature', value => imperial ? cToF(value) : value);
+        const humiditySamples = samplesFor('humidity', value => value);
+        const chartHeight = 118;
+        const chartBottom = 130;
+        const chartWidth = 640;
+        const selectedIndex = Number(forecastSlider.value);
+        const axisFor = samples => {
+            if (samples.length < 2) return null;
+            const min = Math.min(...samples.map(sample => sample.value));
+            const max = Math.max(...samples.map(sample => sample.value));
+            const axisMin = Math.floor(min / 5) * 5;
+            return { min: axisMin, max: Math.max(axisMin + 5, Math.ceil(max / 5) * 5) };
+        };
+        const drawSeries = (samples, axis, seriesLine, seriesMarker, minLabel, maxLabel) => {
+            if (!axis || samples.length < 2) {
+                seriesLine.setAttribute('d', '');
+                seriesMarker.setAttribute('visibility', 'hidden');
+                minLabel.textContent = '—';
+                maxLabel.textContent = '—';
+                return [];
+            }
+
+            const points = samples.map(sample => ({
+                ...sample,
+                x: (sample.index / Math.max(1, visibleHours - 1)) * chartWidth,
+                y: chartBottom - ((sample.value - axis.min) / (axis.max - axis.min)) * chartHeight
+            }));
+            const path = points.reduce((value, point, index) => {
+                if (index === 0) return `M${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+
+                const previous = points[index - 1];
+                const beforePrevious = points[index - 2] || previous;
+                const next = points[index + 1] || point;
+                const firstControl = {
+                    x: previous.x + (point.x - beforePrevious.x) / 6,
+                    y: previous.y + (point.y - beforePrevious.y) / 6
+                };
+                const secondControl = {
+                    x: point.x - (next.x - previous.x) / 6,
+                    y: point.y - (next.y - previous.y) / 6
+                };
+                return `${value} C${firstControl.x.toFixed(1)} ${firstControl.y.toFixed(1)} ${secondControl.x.toFixed(1)} ${secondControl.y.toFixed(1)} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
+            }, '');
+            const selectedPoint = points.find(point => point.index === selectedIndex) ||
+                points.reduce((nearest, point) =>
+                    Math.abs(point.index - selectedIndex) < Math.abs(nearest.index - selectedIndex) ? point : nearest
+                );
+
+            seriesLine.setAttribute('d', path);
+            seriesMarker.setAttribute('cx', selectedPoint.x.toFixed(1));
+            seriesMarker.setAttribute('cy', selectedPoint.y.toFixed(1));
+            seriesMarker.setAttribute('visibility', 'visible');
+            minLabel.textContent = formatNumber(axis.min, 0);
+            maxLabel.textContent = formatNumber(axis.max, 0);
+            return points;
+        };
+
+        const temperatureAxis = axisFor(temperatureSamples);
+        const humidityAxis = axisFor(humiditySamples);
+        const temperaturePoints = drawSeries(
+            temperatureSamples,
+            temperatureAxis,
+            line,
+            marker,
+            document.getElementById('forecastChartMin'),
+            document.getElementById('forecastChartMax')
+        );
+        drawSeries(
+            humiditySamples,
+            humidityAxis,
+            humidityLine,
+            humidityMarker,
+            document.getElementById('forecastHumidityChartMin'),
+            document.getElementById('forecastHumidityChartMax')
+        );
+
+        if (temperaturePoints.length) {
+            const firstPoint = temperaturePoints[0];
+            const lastPoint = temperaturePoints[temperaturePoints.length - 1];
+            area.setAttribute('d', `${line.getAttribute('d')} L${lastPoint.x.toFixed(1)} ${chartBottom} L${firstPoint.x.toFixed(1)} ${chartBottom} Z`);
+        } else {
+            area.setAttribute('d', '');
+        }
+        chart.setAttribute('aria-label', temperaturePoints.length || humidityAxis
+            ? `${visibleHours}-hour temperature and humidity forecast; temperature in ${temperatureUnit}, humidity in percent`
+            : 'Temperature and humidity forecast unavailable');
     }
 
     // Attach click handler for the weather unit toggle button
@@ -175,6 +316,35 @@ document.addEventListener('DOMContentLoaded', function() {
     }
     updateUnitButton('topo');
 
+    const forecastSlider = document.getElementById('weatherForecastSlider');
+    const forecastRangeButtons = document.querySelectorAll('.forecast-range-btn');
+    forecastRangeButtons.forEach(button => {
+        button.addEventListener('click', function() {
+            forecastWindowHours = Number(button.dataset.hours);
+            forecastRangeButtons.forEach(option => {
+                const selected = option === button;
+                option.classList.toggle('active', selected);
+                option.setAttribute('aria-pressed', String(selected));
+            });
+            renderWeatherForecastHour();
+        });
+    });
+    forecastSlider.addEventListener('input', renderWeatherForecastHour);
+    const assessmentNavLinks = document.querySelectorAll('.assessment-rail-nav a');
+    assessmentNavLinks.forEach(link => {
+        link.addEventListener('click', function() {
+            assessmentNavLinks.forEach(option => {
+                const selected = option === link;
+                option.classList.toggle('active', selected);
+                if (selected) {
+                    option.setAttribute('aria-current', 'location');
+                } else {
+                    option.removeAttribute('aria-current');
+                }
+            });
+        });
+    });
+
     const form = document.getElementById('locationForm');
     const analyzeBtn = document.getElementById('analyzeBtn');
     const resultsSection = document.getElementById('results');
@@ -183,6 +353,49 @@ document.addEventListener('DOMContentLoaded', function() {
     const latitudeInput = document.getElementById('latitude');
     const longitudeInput = document.getElementById('longitude');
     const areaNameInput = document.getElementById('areaName');
+    const appContainer = document.querySelector('.container');
+    const newAssessmentBtn = document.getElementById('newAssessmentBtn');
+    const shareAssessmentBtn = document.getElementById('shareAssessmentBtn');
+
+    newAssessmentBtn.addEventListener('click', function() {
+        resultsSection.style.display = 'none';
+        document.querySelector('.page-intro').style.display = '';
+        document.querySelector('.dashboard-grid').style.display = '';
+        appContainer.classList.remove('assessment-open');
+        document.body.classList.remove('assessment-open');
+        window.history.replaceState(null, '', window.location.pathname + window.location.search);
+        errorDiv.style.display = 'none';
+        window.setTimeout(() => {
+            if (combinedMap) combinedMap.invalidateSize({ pan: false });
+        }, 0);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+    });
+
+    shareAssessmentBtn.addEventListener('click', async function() {
+        const title = document.getElementById('resultsHeading').textContent;
+        const coordinates = document.getElementById('assessmentLocation').textContent;
+        const shareData = {
+            title: `${title} wildfire assessment`,
+            text: `FireGuard assessment for ${title} (${coordinates}).`
+        };
+
+        try {
+            if (navigator.share) {
+                await navigator.share(shareData);
+            } else if (navigator.clipboard?.writeText) {
+                await navigator.clipboard.writeText(shareData.text);
+                shareAssessmentBtn.textContent = 'Copied';
+                window.setTimeout(() => { shareAssessmentBtn.textContent = 'Share'; }, 1800);
+            } else {
+                showError('Sharing is not supported in this browser.');
+            }
+        } catch (error) {
+            if (error?.name !== 'AbortError') {
+                const message = error instanceof Error ? error.message : 'Unknown error';
+                showError(`Unable to share assessment: ${message}`);
+            }
+        }
+    });
 
     // Handle "Use My Location" button
     useLocationBtn.addEventListener('click', function(e) {
@@ -316,11 +529,128 @@ document.addEventListener('DOMContentLoaded', function() {
         }
     });
 
+    function renderWeatherForecast(forecast) {
+        activeWeatherForecast = forecast;
+        const status = document.getElementById('weatherForecastStatus');
+        const hours = forecast?.hours || [];
+        const available = forecast?.status === 'available' && hours.length > 0;
+        status.textContent = available
+            ? `${hours.length}-hour hourly forecast loaded.`
+            : forecast?.error || 'Forecast unavailable; current conditions are still shown.';
+        forecastSlider.disabled = !available;
+        forecastRangeButtons.forEach(button => {
+            button.disabled = !available;
+        });
+        document.getElementById('weatherForecastSource').textContent = forecast?.source || '—';
+        document.getElementById('weatherForecastIssueTime').textContent = forecast?.forecast_issued_at
+            ? formatForecastDateTime(forecast.forecast_issued_at)
+            : 'Not provided by source';
+        document.getElementById('weatherForecastRetrieved').textContent = forecast?.retrieved_at
+            ? formatForecastDateTime(forecast.retrieved_at)
+            : '—';
+        updateForecastFreshness();
+
+        if (available) {
+            forecastWindowHours = 24;
+            forecastRangeButtons.forEach(button => {
+                const selected = button.dataset.hours === '24';
+                button.classList.toggle('active', selected);
+                button.setAttribute('aria-pressed', String(selected));
+            });
+            forecastSlider.value = '0';
+            renderWeatherForecastHour();
+        } else {
+            ['weatherForecastHourLabel', 'weatherForecastValidTime', 'forecastTemperature',
+                'forecastHumidity', 'forecastWind', 'forecastPrecipitation'].forEach(id => {
+                const element = document.getElementById(id);
+                element.textContent = '—';
+                delete element.dataset.tempC;
+                delete element.dataset.windKmh;
+                delete element.dataset.direction;
+                delete element.dataset.precipMm;
+                delete element.dataset.chance;
+            });
+            renderWeatherForecastChart();
+        }
+    }
+
+    function renderWeatherForecastHour() {
+        const hours = activeWeatherForecast?.hours || [];
+        if (!hours.length) return;
+        const visibleHours = Math.min(forecastWindowHours, hours.length);
+        forecastSlider.max = String(visibleHours - 1);
+        if (Number(forecastSlider.value) >= visibleHours) {
+            forecastSlider.value = String(visibleHours - 1);
+        }
+        const index = Number(forecastSlider.value);
+        const hour = hours[index];
+        document.getElementById('weatherForecastHourLabel').textContent = `+${index + 1}h`;
+        document.getElementById('weatherForecastValidTime').textContent = formatForecastDateTime(hour.valid_time);
+        document.getElementById('forecastTemperature').dataset.tempC = hour.temperature ?? '';
+        document.getElementById('forecastHumidity').textContent =
+            hour.humidity === null || hour.humidity === undefined ? 'N/A' : `${Number(hour.humidity).toFixed(0)}%`;
+        document.getElementById('forecastWind').dataset.windKmh = hour.wind_speed ?? '';
+        const direction = hour.wind_direction === null || hour.wind_direction === undefined
+            ? '' : ` · ${Math.round(Number(hour.wind_direction))}°`;
+        document.getElementById('forecastWind').dataset.direction = direction;
+        document.getElementById('forecastPrecipitation').dataset.precipMm = hour.precipitation ?? '';
+        document.getElementById('forecastPrecipitation').dataset.chance =
+            hour.precipitation_probability === null || hour.precipitation_probability === undefined
+                ? '' : String(Math.round(Number(hour.precipitation_probability)));
+        updateWeatherForecastUnits();
+    }
+
+    function updateForecastFreshness() {
+        const retrievedAt = activeWeatherForecast?.retrieved_at;
+        if (!retrievedAt) {
+            document.getElementById('weatherForecastFreshness').textContent = '—';
+            return;
+        }
+        const minutes = Math.max(0, Math.round((Date.now() - new Date(retrievedAt).getTime()) / 60000));
+        document.getElementById('weatherForecastFreshness').textContent = formatTimeAgo(minutes);
+    }
+
+    function formatForecastDateTime(timestamp) {
+        const date = new Date(timestamp);
+        return Number.isNaN(date.getTime()) ? 'Unknown' : date.toLocaleString([], {
+            year: 'numeric',
+            month: 'short',
+            day: 'numeric',
+            hour: 'numeric',
+            minute: '2-digit',
+            timeZoneName: 'short'
+        });
+    }
+
     function displayResults(data) {
         // Display freshness indicators
         const analysisTimestamp = data.analysis_timestamp;
         const weatherTimestamp = data.weather_data_timestamp;
         const rainTimestamp = data.rain_data_timestamp;
+        const location = data.location || {};
+        const latitude = Number(location.latitude);
+        const longitude = Number(location.longitude);
+        const coordinates = Number.isFinite(latitude) && Number.isFinite(longitude)
+            ? `${latitude.toFixed(4)}, ${longitude.toFixed(4)}`
+            : 'Coordinates unavailable';
+        const areaName = areaNameInput.value.trim();
+        const displayLocation = areaName || 'Location assessment';
+        document.getElementById('resultsHeading').textContent = displayLocation;
+        document.getElementById('assessmentBreadcrumb').textContent = displayLocation;
+        document.getElementById('assessmentRecentLink').textContent = displayLocation;
+        document.getElementById('assessmentLocation').textContent = coordinates;
+        assessmentNavLinks.forEach(link => {
+            const selected = link.getAttribute('href') === '#resultsHeading';
+            link.classList.toggle('active', selected);
+            if (selected) {
+                link.setAttribute('aria-current', 'location');
+            } else {
+                link.removeAttribute('aria-current');
+            }
+        });
+        document.getElementById('assessmentTimestamp').textContent = analysisTimestamp
+            ? formatForecastDateTime(analysisTimestamp)
+            : 'Time unavailable';
         
         const now = new Date();
         
@@ -340,9 +670,12 @@ document.addEventListener('DOMContentLoaded', function() {
         const riskLevel = data.prolog_classification?.RiskLevel || 'Unknown';
         document.getElementById('riskLevel').textContent = riskLevel;
         document.getElementById('riskCard').className = 'risk-card ' + getRiskClass(riskLevel);
+        const riskBadge = document.getElementById('assessmentRiskBadge');
+        riskBadge.textContent = `${riskLevel} risk`;
+        riskBadge.className = `assessment-risk-badge ${getRiskClass(riskLevel)}`;
 
         // Display FDI with color coding
-        const fdiValue = data.fdi?.value || 0;
+        const fdiValue = data.fdi?.value ?? '—';
         const fdiCategory = data.fdi?.category || 'Unknown';
         document.getElementById('fdiValue').textContent = fdiValue;
         const fdiCategoryEl = document.getElementById('fdiCategory');
@@ -354,24 +687,21 @@ document.addEventListener('DOMContentLoaded', function() {
         document.getElementById('weatherDetails').innerHTML = `
             <div class="detail-item">
                 <span class="detail-item-label">Temperature</span>
-                <span class="detail-item-value" data-temp-c="${weather.temperature ?? ''}">${weather.temperature !== undefined ? '...' : 'N/A'}</span>
+                <span class="detail-item-value" data-temp-c="${weather.temperature ?? ''}">${weather.temperature !== null && weather.temperature !== undefined ? '...' : 'N/A'}</span>
             </div>
             <div class="detail-item">
                 <span class="detail-item-label">Humidity</span>
-                <span class="detail-item-value">${weather.humidity?.toFixed(1) || 'N/A'}%</span>
+                <span class="detail-item-value">${formatNumber(weather.humidity, 1)}${weather.humidity === null || weather.humidity === undefined ? '' : '%'}</span>
             </div>
             <div class="detail-item">
-                <span class="detail-item-label">Wind Speed</span>
-                <span class="detail-item-value" data-wind-kmh="${weather.wind_speed ?? ''}">${weather.wind_speed !== undefined ? '...' : 'N/A'}</span>
-            </div>
-            <div class="detail-item">
-                <span class="detail-item-label">Precipitation</span>
-                <span class="detail-item-value" data-precip-mm="${weather.current_precipitation ?? ''}">${weather.current_precipitation !== undefined ? (weather.current_precipitation.toFixed(2) + ' mm') : 'N/A'}</span>
+                <span class="detail-item-label">Wind</span>
+                <span class="detail-item-value" data-wind-kmh="${weather.wind_speed ?? ''}">${weather.wind_speed !== null && weather.wind_speed !== undefined ? '...' : 'N/A'}</span>
             </div>
         `;
 
         // After injecting raw data attributes, apply unit preferences to this card only
         updateUnitsForCard('weather');
+        renderWeatherForecast(data.weather_forecast);
 
         // Display rain details
         const rain = data.rain_data || {};
@@ -387,6 +717,10 @@ document.addEventListener('DOMContentLoaded', function() {
             <div class="detail-item">
                 <span class="detail-item-label">Days Since Rain</span>
                 <span class="detail-item-value">${rain.days_since_rain || 'N/A'} days</span>
+            </div>
+            <div class="detail-item">
+                <span class="detail-item-label">Current precipitation</span>
+                <span class="detail-item-value" data-precip-mm="${weather.current_precipitation ?? ''}">${weather.current_precipitation === null || weather.current_precipitation === undefined ? 'N/A' : '...'}</span>
             </div>
         `;
 
@@ -423,6 +757,13 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Display classifications
         const classifications = data.classifications || {};
+        const formatDriver = value => value
+            ? String(value).charAt(0).toUpperCase() + String(value).slice(1)
+            : 'Unavailable';
+        document.getElementById('driverTemperature').textContent = formatDriver(classifications.temperature);
+        document.getElementById('driverHumidity').textContent = formatDriver(classifications.humidity);
+        document.getElementById('driverWind').textContent = formatDriver(classifications.wind);
+        document.getElementById('driverTerrain').textContent = formatDriver(classifications.topography);
         document.getElementById('classificationsDetails').innerHTML = `
             <div class="detail-item">
                 <span class="detail-item-label">Fuel Moisture</span>
@@ -461,9 +802,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         // Display risk explanation
         const explanation = data.risk_explanation || '';
-        if (explanation) {
-            document.getElementById('riskExplanation').innerHTML = convertMarkdownToHTML(explanation);
-        }
+        document.getElementById('riskExplanation').innerHTML =
+            explanation ? convertMarkdownToHTML(explanation) : 'No additional rationale was provided.';
 
         // Fetch and display NASA FIRMS active fires
         /* fetchAndDisplayFIRMSData(
@@ -473,38 +813,47 @@ document.addEventListener('DOMContentLoaded', function() {
         ); */
 
         // Show results
-        resultsSection.style.display = 'block';
+        document.querySelector('.page-intro').style.display = 'none';
+        document.querySelector('.dashboard-grid').style.display = 'none';
+        appContainer.classList.add('assessment-open');
+        document.body.classList.add('assessment-open');
+        resultsSection.style.display = 'grid';
         resultsSection.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
 
     function convertMarkdownToHTML(markdown) {
-        let html = markdown;
-        
-        // Split by double asterisks for bold sections first
-        let parts = html.split(/\*\*([^*]+)\*\*/g);
-        html = '';
-        
-        for (let i = 0; i < parts.length; i++) {
-            if (i % 2 === 0) {
-                // Regular text
-                html += parts[i];
-            } else {
-                // Bold text
-                html += '<strong>' + parts[i] + '</strong>';
+        const formatInline = text => text
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+            .replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+        const lines = markdown.split(/\r?\n/);
+        const output = [];
+        let listItems = [];
+
+        function flushList() {
+            if (listItems.length) {
+                output.push(`<ul>${listItems.join('')}</ul>`);
+                listItems = [];
             }
         }
-        
-        // Convert bullet points with emoji preservation
-        html = html.replace(/^[•\-]\s+(.+)$/gm, '<li>$1</li>');
-        html = html.replace(/(<li>.+<\/li>)/s, '<ul>$1</ul>');
-        
-        // Convert line breaks
-        html = html.replace(/\n/g, '<br>');
-        
-        // Clean up multiple br tags
-        html = html.replace(/<br>\s*<br>/g, '<br>');
-        
-        return html;
+
+        lines.forEach(line => {
+            const trimmed = line.trim().replace(/^(?:🔥|🌡️|💧|💨|⛰️|📊|🔴|🟠|🟡|🟢|🔵)\s*/u, '');
+            if (!trimmed) {
+                flushList();
+                return;
+            }
+            const bullet = trimmed.match(/^[•-]\s+(.+)$/);
+            if (bullet) {
+                listItems.push(`<li>${formatInline(bullet[1])}</li>`);
+            } else {
+                flushList();
+                output.push(`<p>${formatInline(trimmed)}</p>`);
+            }
+        });
+        flushList();
+        return output.join('');
     }
 
     function showError(message) {

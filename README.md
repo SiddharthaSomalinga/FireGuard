@@ -7,6 +7,7 @@ FireGuard is a Flask web app for exploring wildfire activity and estimating loca
 ## What it does
 
 - Analyzes a location using current weather, recent rainfall, terrain, and OpenStreetMap data.
+- Shows an hourly 24/48-hour weather forecast with provider attribution, valid time, and freshness.
 - Calculates a Fire Danger Index (FDI) and uses Prolog rules to classify risk and produce recommendations.
 - Maps reported wildfire incidents and satellite detections from ArcGIS and NASA FIRMS, with cluster and heat views.
 - Provides a JSON API for location analysis, fire data, and Prolog classification.
@@ -27,6 +28,8 @@ python app.py
 ```
 
 Open [http://localhost:5000](http://localhost:5000). To use mock weather and rainfall data during development, run `MOCK_WEATHER=1 python app.py`.
+
+Hourly forecasts use the Open-Meteo adapter by default. Set `WEATHER_PROVIDER=open_meteo` to select it explicitly. New weather sources should implement the normalized provider interface in `weather_providers.py`; providers that do not supply a model issue time are shown as such rather than assigned a guessed timestamp.
 
 ## API
 

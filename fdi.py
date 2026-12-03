@@ -12,6 +12,7 @@ from typing import Dict, Optional, Tuple
 from functools import lru_cache
 import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from weather_providers import WeatherProviderError, fetch_weather_forecast
 
 # Check if we're in a serverless environment (Vercel, AWS Lambda, etc.)
 IS_SERVERLESS = os.environ.get('VERCEL') or os.environ.get('AWS_LAMBDA_FUNCTION_NAME') or not os.access('.', os.W_OK)
@@ -687,6 +688,19 @@ def analyze_location_dynamic(latitude: float, longitude: float, area_name: str =
     print("\n🌤️  Fetching current weather...")
     weather = get_current_weather(latitude, longitude)
     weather_data_timestamp = datetime.now(timezone.utc)
+    try:
+        weather_forecast = fetch_weather_forecast(latitude, longitude)
+    except WeatherProviderError as exc:
+        print(f"   ⚠️  Could not fetch weather forecast: {exc}")
+        weather_forecast = {
+            "status": "unavailable",
+            "source": os.environ.get("WEATHER_PROVIDER", "open_meteo"),
+            "forecast_issued_at": None,
+            "retrieved_at": datetime.now(timezone.utc).isoformat(),
+            "timezone": "UTC",
+            "hours": [],
+            "error": str(exc),
+        }
     print(f"   Temperature: {weather['temperature']:.1f}°C")
     print(f"   Humidity: {weather['humidity']:.1f}%")
     print(f"   Wind Speed: {weather['wind_speed']:.1f} km/h")
@@ -773,6 +787,7 @@ def analyze_location_dynamic(latitude: float, longitude: float, area_name: str =
         "analysis_timestamp": analysis_timestamp.isoformat(),
         "weather_data": weather,
         "weather_data_timestamp": weather_data_timestamp.isoformat(),
+        "weather_forecast": weather_forecast,
         "rain_data": {
             "last_rain_date": str(last_rain_date),
             "rainfall_amount": rainfall_amount,

@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FireGuard - Wildfire Risk Assessment</title>
-    <link rel="stylesheet" href="/static/css/style.css?v=3">
+    <link rel="stylesheet" href="/static/css/style.css?v=11">
     <!-- Leaflet Map -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -30,7 +30,7 @@
 </head>
 <body>
     <div class="container">
-        <header>
+        <header id="siteHeader">
             <div class="header-top">
                 <div class="brand-lockup">
                     <span class="brand-mark" aria-hidden="true">F</span>
@@ -132,75 +132,215 @@
                 </section>
             </section>
 
-            <div id="results" class="results-section" style="display: none;">
-                <h2>Risk Assessment Results</h2>
-                
-                <div class="freshness-indicators">
-                    <div class="freshness-item">
-                        <span class="freshness-icon">⏰</span>
-                        <span class="freshness-text" id="weatherFreshness">Weather updated just now</span>
+            <section id="results" class="results-section analyst-workspace" style="display: none;" aria-labelledby="resultsHeading">
+                <header class="assessment-topbar">
+                    <a class="workspace-wordmark" href="#results">FIREGUARD</a>
+                    <nav class="workspace-breadcrumbs" aria-label="Breadcrumb">
+                        <span>Assessments</span>
+                        <span aria-hidden="true">/</span>
+                        <span id="assessmentBreadcrumb">Selected location</span>
+                    </nav>
+                    <div class="workspace-actions">
+                        <button type="button" id="shareAssessmentBtn" class="workspace-action">Share</button>
+                        <button type="button" id="newAssessmentBtn" class="workspace-action workspace-action-primary">New assessment</button>
                     </div>
-                    <div class="freshness-item">
-                        <span class="freshness-icon">📊</span>
-                        <span class="freshness-text" id="rainFreshness">Rain history: last 90 days</span>
-                    </div>
-                </div>
-                
-                <div class="risk-summary">
-                    <div class="risk-card" id="riskCard">
-                        <div class="risk-level" id="riskLevel">-</div>
-                        <div class="risk-label">Risk Level</div>
-                    </div>
-                    <div class="fdi-card" id="fdiCard">
-                        <div class="fdi-value" id="fdiValue">-</div>
-                        <div class="fdi-label">Fire Danger Index</div>
-                        <div class="fdi-category" id="fdiCategory">-</div>
-                    </div>
-                </div>
+                </header>
 
-                <div class="risk-explanation-card" id="riskExplanationCard">
-                    <h3>❓ Why Is This The Risk?</h3>
-                    <div class="explanation-content" id="riskExplanation"></div>
-                </div>
+                <aside class="assessment-sidebar" aria-label="Workspace navigation">
+                    <p class="assessment-sidebar-label">Workspace</p>
+                    <nav class="assessment-rail-nav">
+                        <a href="#assessmentOverview"><span aria-hidden="true">⌂</span> Overview</a>
+                        <a class="active" href="#resultsHeading" aria-current="location"><span aria-hidden="true">▤</span> Assessments</a>
+                        <a href="#assessmentRecentLocation"><span aria-hidden="true">⌖</span> Recent locations</a>
+                        <a href="#weatherForecastMetadata"><span aria-hidden="true">⌁</span> Data sources</a>
+                    </nav>
+                    <div class="assessment-recent-locations" id="assessmentRecentLocation">
+                        <p class="assessment-sidebar-label">Recent</p>
+                        <a id="assessmentRecentLink" href="#resultsHeading">Selected location</a>
+                    </div>
+                </aside>
 
-                <!-- NASA FIRMS Active Fire Overlay Section -->
-                <div class="detail-card firms-card" id="firmsCard" style="display: none;">
-                    <h3>🛰️ NASA FIRMS Active Fires</h3>
-                    <div class="detail-content" id="firmsContent"></div>
-                </div>
+                <div class="assessment-workspace-main">
+                    <header class="results-header">
+                        <div>
+                            <p class="section-kicker">LOCATION ASSESSMENT</p>
+                            <h2 id="resultsHeading">Location assessment</h2>
+                            <p id="assessmentLocation" class="assessment-location">Selected location</p>
+                        </div>
+                        <div class="assessment-header-meta">
+                            <time id="assessmentTimestamp">—</time>
+                            <span id="assessmentRiskBadge" class="assessment-risk-badge">— RISK</span>
+                        </div>
+                    </header>
 
-                <div class="details-grid">
-                    <div class="detail-card">
-                        <h3>🌤️ Weather Conditions <button id="weatherUnitToggle" class="unit-toggle" aria-label="Toggle units" title="Toggle units (°C/°F, km/h/mph)">Convert units</button></h3>
-                        <div class="detail-content" id="weatherDetails"></div>
+                    <section class="risk-overview" id="assessmentOverview" aria-label="Assessment overview">
+                        <article class="risk-card" id="riskCard" aria-live="polite">
+                            <div class="risk-hero-reading">
+                                <div class="risk-level" id="riskLevel">—</div>
+                                <div class="risk-description">
+                                    <span class="assessment-card-kicker">OVERALL RISK</span>
+                                    <span class="risk-label">Current conditions</span>
+                                </div>
+                            </div>
+                        </article>
+                        <div class="freshness-indicators" aria-label="Data freshness">
+                            <div class="freshness-item">
+                                <span class="freshness-icon" aria-hidden="true">●</span>
+                                <span class="freshness-text" id="weatherFreshness">Weather updated just now</span>
+                            </div>
+                            <div class="freshness-item">
+                                <span class="freshness-icon" aria-hidden="true">●</span>
+                                <span class="freshness-text" id="rainFreshness">Rain history: last 90 days</span>
+                            </div>
+                        </div>
+                    </section>
+
+                    <section class="assessment-kpi-strip" aria-label="Current risk and weather metrics">
+                        <article class="assessment-kpi fdi-kpi" id="fdiCard">
+                            <span class="assessment-kpi-label">Fire danger index</span>
+                            <div class="fdi-summary">
+                                <span class="fdi-value" id="fdiValue">—</span>
+                                <span class="fdi-category" id="fdiCategory">—</span>
+                            </div>
+                        </article>
+                        <div class="weather-kpi-grid" id="weatherDetails"></div>
+                    </section>
+
+                    <div class="assessment-analysis-grid">
+                        <article class="weather-forecast-card" id="weatherForecastCard">
+                            <div class="forecast-heading">
+                                <div>
+                                    <p class="assessment-card-kicker">FORECAST</p>
+                                    <h3 id="weatherForecastHeading">48-hour outlook</h3>
+                                </div>
+                                <div class="forecast-panel-controls">
+                                    <button id="weatherUnitToggle" class="unit-toggle" aria-label="Toggle units" title="Toggle units (°C/°F, km/h/mph)">°C · km/h</button>
+                                    <div class="forecast-range-controls" role="group" aria-label="Forecast range">
+                                        <button type="button" class="forecast-range-btn active" data-hours="24" aria-pressed="true">24h</button>
+                                        <button type="button" class="forecast-range-btn" data-hours="48" aria-pressed="false">48h</button>
+                                    </div>
+                                </div>
+                            </div>
+                            <p id="weatherForecastStatus" class="forecast-status" role="status">Analyze a location to load its hourly forecast.</p>
+                            <div class="forecast-chart-heading">
+                                <div class="forecast-legend" aria-label="Chart series">
+                                    <span><i class="forecast-legend-temperature" aria-hidden="true"></i>Temperature</span>
+                                    <span><i class="forecast-legend-humidity" aria-hidden="true"></i>Humidity</span>
+                                </div>
+                                <span><span id="forecastChartUnitLabel">°C</span> / <span id="forecastHumidityUnitLabel">%</span></span>
+                            </div>
+                            <div class="forecast-chart-wrap">
+                                <span id="forecastChartMax" class="forecast-chart-bound forecast-temperature-bound">—</span>
+                                <span id="forecastHumidityChartMax" class="forecast-chart-bound forecast-humidity-bound">—</span>
+                                <svg id="weatherForecastChart" class="weather-forecast-chart" viewBox="0 0 640 150" role="img" aria-label="Temperature and humidity forecast">
+                                    <path class="forecast-chart-gridline" d="M0 20H640 M0 75H640 M0 130H640"></path>
+                                    <path id="forecastChartArea" class="forecast-chart-area"></path>
+                                    <path id="forecastChartLine" class="forecast-chart-line"></path>
+                                    <path id="forecastHumidityLine" class="forecast-chart-line forecast-chart-line-humidity"></path>
+                                    <circle id="forecastChartMarker" class="forecast-chart-marker" r="4.5" cx="0" cy="0"></circle>
+                                    <circle id="forecastHumidityMarker" class="forecast-chart-marker forecast-chart-marker-humidity" r="4.5" cx="0" cy="0"></circle>
+                                </svg>
+                                <span id="forecastChartMin" class="forecast-chart-bound forecast-temperature-bound">—</span>
+                                <span id="forecastHumidityChartMin" class="forecast-chart-bound forecast-humidity-bound">—</span>
+                            </div>
+                            <div class="forecast-chart-axis">
+                                <span>Now</span>
+                                <span id="forecastChartMidLabel">+12h</span>
+                                <span id="forecastChartEndLabel">+24h</span>
+                            </div>
+                            <label class="forecast-slider-label" for="weatherForecastSlider">
+                                <span>Selected hour</span>
+                                <output id="weatherForecastHourLabel" for="weatherForecastSlider">—</output>
+                            </label>
+                            <input id="weatherForecastSlider" class="forecast-slider" type="range" min="0" max="23" value="0" disabled aria-label="Select forecast hour">
+                            <div class="forecast-valid-time">
+                                <span>Valid at</span>
+                                <strong id="weatherForecastValidTime">—</strong>
+                            </div>
+                            <div id="weatherForecastConditions" class="forecast-conditions">
+                                <div class="forecast-condition-item">
+                                    <span>Temperature</span>
+                                    <strong id="forecastTemperature">—</strong>
+                                </div>
+                                <div class="forecast-condition-item">
+                                    <span>Humidity</span>
+                                    <strong id="forecastHumidity">—</strong>
+                                </div>
+                                <div class="forecast-condition-item">
+                                    <span>Wind</span>
+                                    <strong id="forecastWind">—</strong>
+                                </div>
+                                <div class="forecast-condition-item">
+                                    <span>Precipitation</span>
+                                    <strong id="forecastPrecipitation">—</strong>
+                                </div>
+                            </div>
+                            <dl class="forecast-metadata" id="weatherForecastMetadata">
+                                <div><dt>Source</dt><dd id="weatherForecastSource">—</dd></div>
+                                <div><dt>Issue time</dt><dd id="weatherForecastIssueTime">—</dd></div>
+                                <div><dt>Retrieved</dt><dd id="weatherForecastRetrieved">—</dd></div>
+                                <div><dt>Freshness</dt><dd id="weatherForecastFreshness">—</dd></div>
+                            </dl>
+                        </article>
+
+                        <section class="risk-explanation-card" id="riskExplanationCard" aria-labelledby="riskExplanationHeading">
+                            <div class="assessment-section-heading">
+                                <p class="assessment-card-kicker">ASSESSMENT DRIVERS</p>
+                                <h3 id="riskExplanationHeading">Key conditions</h3>
+                            </div>
+                            <div class="driver-list">
+                                <div class="driver-item"><span>Temperature</span><strong id="driverTemperature">—</strong></div>
+                                <div class="driver-item"><span>Humidity</span><strong id="driverHumidity">—</strong></div>
+                                <div class="driver-item"><span>Wind</span><strong id="driverWind">—</strong></div>
+                                <div class="driver-item"><span>Terrain</span><strong id="driverTerrain">—</strong></div>
+                            </div>
+                        </section>
                     </div>
-                    
-                    <div class="detail-card">
-                        <h3>🌧️ Rain History <button id="rainUnitToggle" class="unit-toggle" aria-label="Toggle rain units" title="Toggle rain units (mm/in)">Convert units</button></h3>
-                        <div class="detail-content" id="rainDetails"></div>
-                    </div>
-                    
-                    <div class="detail-card">
-                        <h3>🏔️ Topography <button id="topoUnitToggle" class="unit-toggle" aria-label="Toggle topography units" title="Toggle elevation units (m/ft)">Convert units</button></h3>
-                        <div class="detail-content" id="topographyDetails"></div>
-                    </div>
-                    
-                    <div class="detail-card">
-                        <h3>👥 Population & Infrastructure</h3>
-                        <div class="detail-content" id="populationDetails"></div>
-                    </div>
-                    
-                    <div class="detail-card">
-                        <h3>📊 Classifications</h3>
-                        <div class="detail-content" id="classificationsDetails"></div>
-                    </div>
-                    
-                    <div class="detail-card">
-                        <h3>🚨 Recommendations</h3>
-                        <div class="detail-content" id="recommendationsDetails"></div>
-                    </div>
+
+                    <details class="assessment-supporting-details">
+                        <summary id="conditionsHeading">
+                            <span>
+                                <span class="assessment-card-kicker">SUPPORTING CONTEXT</span>
+                                <strong>Additional assessment details</strong>
+                            </span>
+                            <span class="supporting-details-hint">Rainfall, terrain, community and response guidance</span>
+                        </summary>
+                        <div class="supporting-details-content">
+                            <div class="results-data-grid">
+                                <article class="detail-card results-data-card">
+                                    <h3>Rain history <button id="rainUnitToggle" class="unit-toggle" aria-label="Toggle rain units" title="Toggle rain units (mm/in)">Convert units</button></h3>
+                                    <div class="detail-content" id="rainDetails"></div>
+                                </article>
+                                <article class="detail-card results-data-card">
+                                    <h3>Topography <button id="topoUnitToggle" class="unit-toggle" aria-label="Toggle topography units" title="Toggle elevation units (m/ft)">Convert units</button></h3>
+                                    <div class="detail-content" id="topographyDetails"></div>
+                                </article>
+                                <article class="detail-card results-data-card">
+                                    <h3>Population &amp; infrastructure</h3>
+                                    <div class="detail-content" id="populationDetails"></div>
+                                </article>
+                                <article class="detail-card results-data-card">
+                                    <h3>Risk factors</h3>
+                                    <div class="detail-content" id="classificationsDetails"></div>
+                                </article>
+                                <article class="detail-card results-data-card">
+                                    <h3>Current response guidance</h3>
+                                    <div class="detail-content" id="recommendationsDetails"></div>
+                                </article>
+                                <article class="detail-card results-data-card results-data-card-wide">
+                                    <h3>Assessment rationale</h3>
+                                    <div class="explanation-content" id="riskExplanation"></div>
+                                </article>
+                            </div>
+                            <div class="detail-card firms-card" id="firmsCard" style="display: none;">
+                                <h3>NASA FIRMS Active Fires</h3>
+                                <div class="detail-content" id="firmsContent"></div>
+                            </div>
+                            <p class="assessment-disclaimer">FireGuard estimates are informational and are not official forecasts or evacuation guidance.</p>
+                        </div>
+                    </details>
                 </div>
-            </div>
+            </section>
 
             <div id="error" class="error-message" style="display: none;"></div>
         </main>
@@ -210,7 +350,7 @@
         </footer>
     </div>
 
-    <script src="/static/js/main.js?v=7"></script>
+    <script src="/static/js/main.js?v=17"></script>
 </body>
 </html>
 
