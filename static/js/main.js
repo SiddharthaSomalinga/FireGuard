@@ -1,55 +1,4 @@
-// Dark Mode Functions
-function initDarkMode() {
-    const themeToggle = document.getElementById('themeToggle');
-    const html = document.documentElement;
-    
-    // Check for saved theme preference or system preference
-    const savedTheme = localStorage.getItem('theme');
-    const prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
-    
-    // Set initial theme
-    if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
-        html.classList.add('dark-mode');
-        updateThemeIcon(true);
-    } else {
-        html.classList.remove('dark-mode');
-        updateThemeIcon(false);
-    }
-    
-    // Handle toggle button click
-    themeToggle.addEventListener('click', function() {
-        html.classList.toggle('dark-mode');
-        const isDarkMode = html.classList.contains('dark-mode');
-        localStorage.setItem('theme', isDarkMode ? 'dark' : 'light');
-        updateThemeIcon(isDarkMode);
-    });
-    
-    // Listen for system theme changes
-    window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', (e) => {
-        if (!localStorage.getItem('theme')) {
-            const html = document.documentElement;
-            if (e.matches) {
-                html.classList.add('dark-mode');
-                updateThemeIcon(true);
-            } else {
-                html.classList.remove('dark-mode');
-                updateThemeIcon(false);
-            }
-        }
-    });
-}
-
-function updateThemeIcon(isDarkMode) {
-    const themeIcon = document.querySelector('.theme-icon');
-    if (themeIcon) {
-        themeIcon.textContent = isDarkMode ? '☀️' : '🌙';
-    }
-}
-
 document.addEventListener('DOMContentLoaded', function() {
-    // Initialize dark mode
-    initDarkMode();
-
     // Per-card unit helpers (persist per card so toggles affect only that card)
     function getCardUnit(cardName) {
         return localStorage.getItem(`unit_${cardName}`) || 'metric';
@@ -861,14 +810,8 @@ document.addEventListener('DOMContentLoaded', function() {
     let firmsCurrentFires = [];
     let firmsCurrentView = 'cluster';
 
-    let riskHeatLayer = null;
-    let riskGeoJSONLayer = null;
-    let riskCurrentData = null;
-    let riskCurrentView = 'grid';
-
     const combinedStatus = {
-        fire: 'Loading live wildfire data...',
-        risk: 'Loading risk layer...'
+        fire: 'Loading live wildfire data...'
     };
 
     function updateCombinedStatus() {
@@ -876,7 +819,6 @@ document.addEventListener('DOMContentLoaded', function() {
         if (!el) return;
         el.innerHTML = `
             <div class="combined-status-row"><strong>Fires:</strong> ${combinedStatus.fire}</div>
-            <div class="combined-status-row"><strong>Risk:</strong> ${combinedStatus.risk}</div>
         `;
     }
 
@@ -911,18 +853,12 @@ document.addEventListener('DOMContentLoaded', function() {
             maxZoom: 17
         });
 
-        const darkLayer = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
-            attribution: '© OpenStreetMap, © CartoDB',
-            maxZoom: 19
-        });
-
         osmLayer.addTo(combinedMap);
 
         combinedBaseLayers = {
             "Street Map": osmLayer,
             "Satellite": satelliteLayer,
-            "Topographic": topoLayer,
-            "Dark Mode": darkLayer
+            "Topographic": topoLayer
         };
 
         rebuildLayerControl();
@@ -1285,176 +1221,7 @@ document.addEventListener('DOMContentLoaded', function() {
         return colors[level] || '#FFFF00';
     }
 
-    // ============= Risk Layer Functions =============
-
-    function updateRiskView(viewType) {
-        const map = ensureCombinedMap();
-        if (!map || !riskCurrentData) return;
-
-        removeOverlay('Risk Grid');
-        removeOverlay('Risk Heat');
-
-        if (riskGeoJSONLayer) {
-            map.removeLayer(riskGeoJSONLayer);
-            riskGeoJSONLayer = null;
-        }
-        if (riskHeatLayer) {
-            map.removeLayer(riskHeatLayer);
-            riskHeatLayer = null;
-        }
-
-        riskCurrentView = viewType;
-
-        if (viewType === 'grid') {
-            if (riskCurrentData.features) {
-                riskGeoJSONLayer = L.geoJSON(riskCurrentData, {
-                    style: function(feature) {
-                        return {
-                            fillColor: feature.properties.risk_color || '#FFA500',
-                            weight: 1,
-                            opacity: 0.5,
-                            color: '#444',
-                            dashArray: '3',
-                            fillOpacity: 0.25
-                        };
-                    },
-                    onEachFeature: function(feature, layer) {
-                        const props = feature.properties;
-                        const riskScore = props.risk_score || 50;
-                        const riskCategory = props.risk_category || 'moderate';
-
-                        const popup = `
-                            <div class="risk-popup">
-                                <div class="risk-popup-title">📊 Wildfire Risk Assessment</div>
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">Overall Risk Score:</span>
-                                    <span class="risk-popup-value"><strong>${riskScore.toFixed(1)}/100</strong></span>
-                                </div>
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">Risk Category:</span>
-                                    <span class="risk-popup-value"><span class="badge badge-${riskCategory}">${riskCategory}</span></span>
-                                </div>
-                                <div class="risk-popup-divider"></div>
-                                <div class="risk-popup-subtitle">Risk Components</div>
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">FDI Risk:</span>
-                                    <span class="risk-popup-value">${props.fdi_risk.toFixed(1)}</span>
-                                </div>
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">Fire Proximity Risk:</span>
-                                    <span class="risk-popup-value">${props.fire_proximity_risk.toFixed(1)}</span>
-                                </div>
-                                ${props.closest_fire_km ? `
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">Closest Active Fire:</span>
-                                    <span class="risk-popup-value">${props.closest_fire_km.toFixed(1)} km away</span>
-                                </div>
-                                ` : ''}
-                                <div class="risk-popup-item">
-                                    <span class="risk-popup-label">Active Fires Nearby:</span>
-                                    <span class="risk-popup-value">${props.nearby_fires} detected</span>
-                                </div>
-                            </div>
-                        `;
-                        layer.bindPopup(popup);
-
-                        layer.on('mouseover', function(e) {
-                            const hovered = e.target;
-                            hovered.setStyle({
-                                weight: 2,
-                                fillOpacity: 0.35
-                            });
-                        });
-
-                        layer.on('mouseout', function(e) {
-                            riskGeoJSONLayer.resetStyle(e.target);
-                        });
-                    }
-                });
-
-                map.addLayer(riskGeoJSONLayer);
-                overlayLayers['Risk Grid'] = riskGeoJSONLayer;
-            }
-        } else if (viewType === 'heat') {
-            const heatData = [];
-            if (riskCurrentData.features) {
-                riskCurrentData.features.forEach(feature => {
-                    const coords = feature.geometry.coordinates[0];
-                    let sumLat = 0, sumLon = 0;
-                    coords.forEach(coord => {
-                        sumLon += coord[0];
-                        sumLat += coord[1];
-                    });
-                    const centerLon = sumLon / coords.length;
-                    const centerLat = sumLat / coords.length;
-
-                    const intensity = feature.properties.risk_score / 100;
-                    heatData.push([centerLat, centerLon, intensity]);
-                });
-            }
-
-            riskHeatLayer = L.heatLayer(heatData, {
-                radius: 50,
-                blur: 60,
-                maxZoom: 8,
-                max: 1.0,
-                gradient: {
-                    0.0: '#90EE90',
-                    0.2: '#FFFF00',
-                    0.4: '#FFA500',
-                    0.6: '#FF0000',
-                    0.8: '#8B0000',
-                    1.0: '#4B0000'
-                }
-            });
-
-            map.addLayer(riskHeatLayer);
-            overlayLayers['Risk Heat'] = riskHeatLayer;
-        }
-
-        rebuildLayerControl();
-    }
-
-    async function fetchAndDisplayRiskLayer() {
-        combinedStatus.risk = 'Generating geospatial risk layer...';
-        updateCombinedStatus();
-        ensureCombinedMap();
-        
-        try {
-            const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
-            const gridResolution = isProduction ? '2.0' : '1.0';
-            const resp = await fetch(`/api/risk-layer/geojson?grid_resolution=${gridResolution}`);
-            if (!resp.ok) throw new Error('Failed to fetch risk layer');
-            const json = await resp.json();
-            
-            if (json.success && json.data) {
-                const geojson = json.data;
-                riskCurrentData = geojson;
-                const metadata = geojson.metadata || {};
-                combinedStatus.risk = `Risk layer ready (${metadata.total_cells || 'N/A'} cells, ${metadata.fire_count || 0} fires)`;
-                updateCombinedStatus();
-                updateRiskView(riskCurrentView || 'grid');
-            } else {
-                combinedStatus.risk = 'Unable to generate risk layer.';
-                updateCombinedStatus();
-            }
-        } catch (err) {
-            console.error('Error fetching risk layer:', err);
-            combinedStatus.risk = 'Unable to load risk layer.';
-            updateCombinedStatus();
-        }
-    }
-
     // Map toggle controls
-    const riskToggleBtn = document.getElementById('riskLayerToggleBtn');
-    if (riskToggleBtn) {
-        riskToggleBtn.addEventListener('click', function() {
-            riskCurrentView = riskCurrentView === 'grid' ? 'heat' : 'grid';
-            updateRiskView(riskCurrentView);
-            riskToggleBtn.classList.toggle('active', riskCurrentView === 'heat');
-        });
-    }
-
     const fireToggleBtn = document.getElementById('fireLayerToggleBtn');
     if (fireToggleBtn) {
         fireToggleBtn.addEventListener('click', function() {
@@ -1469,7 +1236,7 @@ document.addEventListener('DOMContentLoaded', function() {
         combinedRefreshBtn.addEventListener('click', function() {
             combinedRefreshBtn.disabled = true;
             combinedRefreshBtn.innerHTML = '<span>⏳</span> Loading...';
-            Promise.allSettled([fetchAndDisplayRiskLayer(), fetchLiveWildfires()]).finally(() => {
+            fetchLiveWildfires().finally(() => {
                 combinedRefreshBtn.disabled = false;
                 combinedRefreshBtn.innerHTML = '<span>🔄</span> Refresh';
             });
@@ -1479,15 +1246,9 @@ document.addEventListener('DOMContentLoaded', function() {
     // Initialize combined map layers on page load
     try {
         ensureCombinedMap();
-        fetchAndDisplayRiskLayer();
         fetchLiveWildfires();
 
-        // Auto-refresh risk every 15 minutes and fires every 10 minutes
-        setInterval(() => {
-            console.log('Auto-refreshing risk layer data...');
-            fetchAndDisplayRiskLayer();
-        }, 15 * 60 * 1000);
-
+        // Auto-refresh live wildfire data every 10 minutes.
         setInterval(() => {
             console.log('Auto-refreshing live wildfire data...');
             fetchLiveWildfires();

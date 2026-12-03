@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>FireGuard - Wildfire Risk Assessment</title>
-    <link rel="stylesheet" href="/static/css/style.css">
+    <link rel="stylesheet" href="/static/css/style.css?v=3">
     <!-- Leaflet Map -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" />
     <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -32,122 +32,105 @@
     <div class="container">
         <header>
             <div class="header-top">
-                <div>
-                    <h1>🔥 FireGuard</h1>
-                    <p class="subtitle">Real-Time Wildfire Risk Assessment System</p>
+                <div class="brand-lockup">
+                    <span class="brand-mark" aria-hidden="true">F</span>
+                    <div class="brand-copy">
+                        <h1>FireGuard</h1>
+                        <p class="subtitle">Wildfire intelligence</p>
+                    </div>
                 </div>
-                <button id="themeToggle" class="theme-toggle" aria-label="Toggle dark mode" title="Toggle dark mode">
-                    <span class="theme-icon">🌙</span>
-                </button>
             </div>
         </header>
 
         <main>
-            <!-- Unified Wildfire + Risk Map Section -->
-            <div class="detail-card combined-map-card" id="combinedMapCard" style="display: block; margin-bottom: 2rem;">
-                <h3>🛰️ Unified Wildfire &amp; Risk Map</h3>
-                <div class="detail-content" id="combinedMapContent">
-                    <p>Live active fires overlaid on the predictive risk layer for USA &amp; Canada.</p>
+            <section class="page-intro">
+                <div>
+                    <p class="eyebrow">FIELD OVERVIEW <span>·</span> WILDFIRE CONDITIONS</p>
+                    <h2>See the risk before it reaches you.</h2>
+                    <p class="intro-copy">Explore active fire activity, review regional conditions, or assess a specific location.</p>
                 </div>
-                <div id="combinedMapContainer" class="risk-layer-map-container" style="display: block;">
-                    <div id="combinedMap" class="risk-layer-map"></div>
-                    <div class="map-controls-overlay">
-                        <div class="map-control-group">
-                            <button id="riskLayerToggleBtn" class="map-control-btn" title="Toggle risk layer view">
-                                <span>🗺️</span> Risk: Grid / Heat
-                            </button>
-                            <button id="fireLayerToggleBtn" class="map-control-btn active" title="Toggle fire view">
-                                <span>🔥</span> Fires: Cluster / Heat
-                            </button>
-                            <button id="combinedRefreshBtn" class="map-control-btn" title="Refresh both layers">
-                                <span>🔄</span> Refresh
-                            </button>
+            </section>
+
+            <section class="dashboard-grid" aria-label="Wildfire monitoring dashboard">
+                <aside class="input-section">
+                    <div class="section-kicker">LOCATION ANALYSIS</div>
+                    <h2>Assess an area</h2>
+                    <p class="panel-description">Get a local risk picture from weather, terrain, and nearby fire activity.</p>
+
+                    <button type="button" id="useLocationBtn" class="btn-secondary">
+                        <span aria-hidden="true">⌖</span> Use my location
+                    </button>
+
+                    <div class="presets-section">
+                        <p class="presets-label">Or start with a region</p>
+                        <div class="presets-grid">
+                            <button type="button" class="preset-btn" data-lat="34.5" data-lon="-118.2" data-name="socal" data-display="Southern California (LA/Ventura)">SoCal</button>
+                            <button type="button" class="preset-btn" data-lat="37.8" data-lon="-122.2" data-name="norcal" data-display="Northern California (Bay Area)">NorCal</button>
+                            <button type="button" class="preset-btn" data-lat="45.5" data-lon="-122.6" data-name="pacific_nw" data-display="Oregon/Washington (Portland)">Pacific NW</button>
+                            <button type="button" class="preset-btn" data-lat="39.7" data-lon="-104.9" data-name="colorado" data-display="Colorado (Front Range)">Colorado</button>
+                            <button type="button" class="preset-btn" data-lat="33.4" data-lon="-112.0" data-name="arizona" data-display="Arizona (Phoenix)">Arizona</button>
+                            <button type="button" class="preset-btn" data-lat="30.2" data-lon="-97.7" data-name="texas" data-display="Texas (Central)">Texas</button>
+                        </div>
+                    </div>
+
+                    <form id="locationForm">
+                        <div class="coordinate-fields">
+                            <div class="form-group">
+                                <label for="latitude">Latitude</label>
+                                <input type="number" id="latitude" step="0.0001" required placeholder="34.0522">
+                            </div>
+                            <div class="form-group">
+                                <label for="longitude">Longitude</label>
+                                <input type="number" id="longitude" step="0.0001" required placeholder="-118.2437">
+                            </div>
+                        </div>
+                        <div class="form-group">
+                            <label for="areaName">Area name <span class="optional-label">OPTIONAL</span></label>
+                            <input type="text" id="areaName" placeholder="e.g. Los Angeles, CA">
+                        </div>
+                        <button type="submit" id="analyzeBtn" class="btn-primary">
+                            <span class="btn-text">Analyze location <span aria-hidden="true">→</span></span>
+                            <span class="btn-loader" style="display: none;">⏳ Analyzing...</span>
+                        </button>
+                    </form>
+                    <p class="panel-footnote">Risk estimates are informational and are not official evacuation guidance.</p>
+                </aside>
+
+                <section class="detail-card combined-map-card" id="combinedMapCard">
+                    <div class="map-card-heading">
+                        <div>
+                            <div class="section-kicker">LIVE REGIONAL VIEW</div>
+                            <h3>Active wildfires</h3>
+                        </div>
+                        <span class="map-region-tag">NORTH AMERICA MONITORING</span>
+                    </div>
+                    <p class="map-caption">Reported incidents and satellite detections. Analyze a location for a local risk assessment.</p>
+                    <div class="detail-content map-status" id="combinedMapContent">
+                        <p>Loading live wildfire data…</p>
+                    </div>
+                    <div id="combinedMapContainer" class="risk-layer-map-container">
+                        <div id="combinedMap" class="risk-layer-map"></div>
+                        <div class="map-controls-overlay">
+                            <div class="map-control-group">
+                                <button id="fireLayerToggleBtn" class="map-control-btn active" title="Toggle fire view">
+                                    <span aria-hidden="true">●</span> Fires: Cluster / Heat
+                                </button>
+                                <button id="combinedRefreshBtn" class="map-control-btn" title="Refresh live wildfire data">
+                                    <span aria-hidden="true">↻</span> Refresh
+                                </button>
+                            </div>
                         </div>
                     </div>
                     <div class="map-legend combined-legend">
-                        <div class="legend-title">Legend</div>
-                        <div class="legend-columns">
-                            <div class="legend-column">
-                                <div class="legend-subtitle">Fire Confidence</div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FF0000;"></span>
-                                    <span>High Confidence</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FFA500;"></span>
-                                    <span>Nominal Confidence</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FFFF00;"></span>
-                                    <span>Low Confidence</span>
-                                </div>
-                            </div>
-                            <div class="legend-column">
-                                <div class="legend-subtitle">Risk Category</div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #8B0000;"></span>
-                                    <span>Critical</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FF0000;"></span>
-                                    <span>High</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FFA500;"></span>
-                                    <span>Moderate</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #FFFF00;"></span>
-                                    <span>Low</span>
-                                </div>
-                                <div class="legend-item">
-                                    <span class="legend-marker" style="background-color: #90EE90;"></span>
-                                    <span>Minimal</span>
-                                </div>
-                            </div>
-                        </div>
-                        <div class="legend-info">
-                            <small>💡 Risk palette is softened so active fire markers stay visible.</small>
+                        <div class="legend-group">
+                            <span class="legend-heading">Fire confidence</span>
+                            <span class="legend-item"><span class="legend-marker" style="background-color: #FF0000;"></span>High</span>
+                            <span class="legend-item"><span class="legend-marker" style="background-color: #FFA500;"></span>Nominal</span>
+                            <span class="legend-item"><span class="legend-marker" style="background-color: #FFFF00;"></span>Low</span>
                         </div>
                     </div>
-                </div>
-            </div>
-
-            <div class="input-section">
-                <h2>Enter Location</h2>
-                <button type="button" id="useLocationBtn" class="btn-secondary">📍 Use My Location</button>
-                
-                <div class="presets-section">
-                    <p class="presets-label">Quick Presets (USA Wildfire Zones):</p>
-                    <div class="presets-grid">
-                        <button type="button" class="preset-btn" data-lat="34.5" data-lon="-118.2" data-name="socal" data-display="Southern California (LA/Ventura)">🔥 SoCal</button>
-                        <button type="button" class="preset-btn" data-lat="37.8" data-lon="-122.2" data-name="norcal" data-display="Northern California (Bay Area)">🔥 NorCal</button>
-                        <button type="button" class="preset-btn" data-lat="45.5" data-lon="-122.6" data-name="pacific_nw" data-display="Oregon/Washington (Portland)">🌲 Pacific NW</button>
-                        <button type="button" class="preset-btn" data-lat="39.7" data-lon="-104.9" data-name="colorado" data-display="Colorado (Front Range)">⛰️ Colorado</button>
-                        <button type="button" class="preset-btn" data-lat="33.4" data-lon="-112.0" data-name="arizona" data-display="Arizona (Phoenix)">🏜️ Arizona</button>
-                        <button type="button" class="preset-btn" data-lat="30.2" data-lon="-97.7" data-name="texas" data-display="Texas (Central)">🤠 Texas</button>
-                    </div>
-                </div>
-                
-                <form id="locationForm">
-                    <div class="form-group">
-                        <label for="latitude">Latitude</label>
-                        <input type="number" id="latitude" step="0.0001" required placeholder="e.g., 33.1507">
-                    </div>
-                    <div class="form-group">
-                        <label for="longitude">Longitude</label>
-                        <input type="number" id="longitude" step="0.0001" required placeholder="e.g., -96.8236">
-                    </div>
-                    <div class="form-group">
-                        <label for="areaName">Area Name (Optional)</label>
-                        <input type="text" id="areaName" placeholder="e.g., Frisco, TX">
-                    </div>
-                    <button type="submit" id="analyzeBtn" class="btn-primary">
-                        <span class="btn-text">Analyze Fire Risk</span>
-                        <span class="btn-loader" style="display: none;">⏳ Analyzing...</span>
-                    </button>
-                </form>
-            </div>
+                </section>
+            </section>
 
             <div id="results" class="results-section" style="display: none;">
                 <h2>Risk Assessment Results</h2>
@@ -222,58 +205,12 @@
             <div id="error" class="error-message" style="display: none;"></div>
         </main>
 
-        <!-- Chatbot Widget -->
-        <div id="chatbot-container" class="chatbot-container">
-            <button id="chatbot-toggle" class="chatbot-toggle">
-                <span class="chatbot-icon">💬</span>
-                <span class="chatbot-close-icon" style="display: none;">✖</span>
-            </button>
-            
-            <div id="chatbot-window" class="chatbot-window" style="display: none;">
-                <div class="chatbot-header">
-                    <h3>🔥 FireGuard Assistant</h3>
-                    <p>Ask me about fire safety calculations</p>
-                </div>
-                
-                <div class="chatbot-messages" id="chatbot-messages">
-                    <div class="chatbot-message bot-message">
-                        <div class="message-content">
-                            Hello! I'm your FireGuard Assistant. I can help you calculate:
-                            <ul>
-                                <li>Fireline Intensity</li>
-                                <li>Flame Length</li>
-                                <li>Safety Zone Distance</li>
-                                <li>Burn Area Estimation</li>
-                                <li>Escape Time</li>
-                                <li>Risk Level Assessment</li>
-                            </ul>
-                            What would you like to know?
-                        </div>
-                    </div>
-                </div>
-                
-                <div class="chatbot-quick-actions">
-                    <button class="quick-action-btn" data-action="fireline_intensity">🔥 Fireline Intensity</button>
-                    <button class="quick-action-btn" data-action="flame_length">📏 Flame Length</button>
-                    <button class="quick-action-btn" data-action="safety_zone">🛡️ Safety Zone</button>
-                    <button class="quick-action-btn" data-action="burn_area">📊 Burn Area</button>
-                    <button class="quick-action-btn" data-action="escape_time">⏱️ Escape Time</button>
-                    <button class="quick-action-btn" data-action="risk_level">⚠️ Risk Level</button>
-                </div>
-                
-                <div class="chatbot-input-area">
-                    <input type="text" id="chatbot-input" class="chatbot-input" placeholder="Type your message...">
-                    <button id="chatbot-send" class="chatbot-send-btn">Send</button>
-                </div>
-            </div>
-        </div>
-
         <footer>
             <p>FireGuard - Powered by Python & Prolog</p>
         </footer>
     </div>
 
-    <script src="/static/js/main.js"></script>
+    <script src="/static/js/main.js?v=7"></script>
 </body>
 </html>
 
