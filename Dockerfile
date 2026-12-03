@@ -22,4 +22,4 @@ COPY . /app
 EXPOSE 5000
 
 # Use Gunicorn (production WSGI). Use shell form so $PORT expands at runtime.
-CMD ["sh", "-c", "gunicorn -w 4 -b 0.0.0.0:${PORT:-5000} app:app"]
+CMD ["sh", "-c", "gunicorn --timeout 90 -w 4 -b 0.0.0.0:${PORT:-5000} app:app"]

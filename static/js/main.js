@@ -512,6 +512,12 @@ document.addEventListener('DOMContentLoaded', function() {
                 })
             });
 
+            const contentType = response.headers.get('content-type') || '';
+            if (!contentType.toLowerCase().includes('application/json')) {
+                showError(`The server returned an unexpected response (HTTP ${response.status}). Please try again later.`);
+                return;
+            }
+
             const data = await response.json();
 
             if (data.success) {
