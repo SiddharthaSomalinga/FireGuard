@@ -37,7 +37,7 @@ def _get_session():
             _CACHE_SESSION = requests_cache.CachedSession(backend='memory', expire_after=-1)
         else:
             _CACHE_SESSION = requests_cache.CachedSession('.cache', expire_after=-1)
-        _RETRY_SESSION = retry(_CACHE_SESSION, retries=5, backoff_factor=0.2)
+        _RETRY_SESSION = retry(_CACHE_SESSION, retries=1, backoff_factor=0.2)
     return _RETRY_SESSION
 
 def get_days_since_last_rain(latitude: float, longitude: float, lookback_days: int = 90):
@@ -65,7 +65,7 @@ def get_days_since_last_rain(latitude: float, longitude: float, lookback_days: i
             "hourly": "rain"
         }
 
-        responses = openmeteo.weather_api(url, params=params)
+        responses = openmeteo.weather_api(url, params=params, timeout=8)
         response = responses[0]
 
         hourly = response.Hourly()
@@ -115,7 +115,7 @@ def get_current_weather(latitude: float, longitude: float):
             "current": ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "precipitation"]
         }
 
-        responses = openmeteo.weather_api(url, params=params)
+        responses = openmeteo.weather_api(url, params=params, timeout=8)
         response = responses[0]
         current = response.Current()
 
@@ -674,6 +674,11 @@ def analyze_location_dynamic(latitude: float, longitude: float, area_name: str =
     print(f"Analysis Time: {analysis_timestamp.isoformat()}")
     print(f"{'='*60}\n")
 
+    forecast_future = _EXECUTOR.submit(fetch_weather_forecast, latitude, longitude)
+    elevation_future = _EXECUTOR.submit(get_elevation_and_slope, latitude, longitude)
+    population_future = _EXECUTOR.submit(get_population_density, latitude, longitude)
+    infrastructure_future = _EXECUTOR.submit(get_infrastructure_data, latitude, longitude)
+
     # Step 1: Get historical rain data
     print("📊 Fetching rain history...")
     last_rain_date, rainfall_amount, days_since_rain = get_days_since_last_rain(
@@ -689,7 +694,7 @@ def analyze_location_dynamic(latitude: float, longitude: float, area_name: str =
     weather = get_current_weather(latitude, longitude)
     weather_data_timestamp = datetime.now(timezone.utc)
     try:
-        weather_forecast = fetch_weather_forecast(latitude, longitude)
+        weather_forecast = forecast_future.result()
     except WeatherProviderError as exc:
         print(f"   ⚠️  Could not fetch weather forecast: {exc}")
         weather_forecast = {
@@ -708,18 +713,18 @@ def analyze_location_dynamic(latitude: float, longitude: float, area_name: str =
 
     # Step 3: Get elevation and topography
     print("\n🏔️  Analyzing topography...")
-    elevation_data = get_elevation_and_slope(latitude, longitude)
+    elevation_data = elevation_future.result()
     print(f"   Elevation: {elevation_data['elevation']:.1f} m")
     print(f"   Slope: {elevation_data['slope_degrees']:.2f}°")
 
     # Step 4: Get population density
     print("\n👥 Analyzing population density...")
-    pop_density = get_population_density(latitude, longitude)
+    pop_density = population_future.result()
     print(f"   Population Density: {pop_density}")
 
     # Step 5: Get infrastructure data
     print("\n🏗️  Analyzing infrastructure...")
-    infrastructure = get_infrastructure_data(latitude, longitude)
+    infrastructure = infrastructure_future.result()
     print(f"   Infrastructure Level: {infrastructure}")
 
     # Step 6: Classify all parameters
