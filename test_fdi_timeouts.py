@@ -5,6 +5,22 @@ import fdi
 
 
 class FireDangerIndexTimeoutTests(unittest.TestCase):
+    def test_retry_adapter_does_not_honor_unbounded_retry_after(self):
+        with (
+            patch("fdi._CACHE_SESSION", None),
+            patch("fdi._RETRY_SESSION", None),
+            patch("fdi.requests_cache.CachedSession") as cached_session_class,
+            patch("fdi.retry") as retry,
+        ):
+            fdi._get_session()
+
+        retry.assert_called_once_with(
+            cached_session_class.return_value,
+            retries=1,
+            backoff_factor=0.2,
+            respect_retry_after_header=False,
+        )
+
     def test_historical_rain_request_has_timeout_and_fallback(self):
         with (
             patch("fdi.MOCK_WEATHER", False),

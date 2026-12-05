@@ -37,7 +37,12 @@ def _get_session():
             _CACHE_SESSION = requests_cache.CachedSession(backend='memory', expire_after=-1)
         else:
             _CACHE_SESSION = requests_cache.CachedSession('.cache', expire_after=-1)
-        _RETRY_SESSION = retry(_CACHE_SESSION, retries=1, backoff_factor=0.2)
+        _RETRY_SESSION = retry(
+            _CACHE_SESSION,
+            retries=1,
+            backoff_factor=0.2,
+            respect_retry_after_header=False,
+        )
     return _RETRY_SESSION
 
 def get_days_since_last_rain(latitude: float, longitude: float, lookback_days: int = 90):
